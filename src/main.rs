@@ -245,6 +245,9 @@ async fn forward(mut upstream: reqwest::Response) -> Response {
                 body.extend_from_slice(&chunk);
             }
             Ok(None) => return (status, headers, body).into_response(),
+            Err(error) if error.is_timeout() => {
+                return failure(StatusCode::GATEWAY_TIMEOUT, "Model request timed out.");
+            }
             Err(_) => return failure(StatusCode::BAD_GATEWAY, "Model response was incomplete."),
         }
     }

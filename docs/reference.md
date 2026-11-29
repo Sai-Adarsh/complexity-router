@@ -34,7 +34,7 @@ Set `ROUTER_ALLOW_LARGE_FALLBACK=true` to try the large backend once after HTTP 
 
 - When fallback occurs, `x-inference-fallback` gives the small backend's status.
 - The router forwards the final backend's `Retry-After` header.
-- Each upstream attempt has a 120-second timeout. Connection errors and timeouts end after the first attempt because the upstream may still process the request.
+- Each upstream attempt has a 120-second timeout. A timeout during the request or while reading the response body returns HTTP 504. Connection errors and timeouts end after the first attempt because the upstream may still process the request.
 
 The router returns HTTP 502 if the final upstream response body exceeds 4 MiB.
 

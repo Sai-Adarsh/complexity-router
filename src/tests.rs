@@ -163,3 +163,49 @@ fn entropy_and_score_respect_words_code_fences_and_cutoffs() {
     assert!(matches!(classify("", 3.2, false).route, Tier::Small));
     assert!(matches!(route_score(3.2, 3.2, false), Tier::Large));
 }
+
+#[tokio::test]
+async fn returns_gateway_timeout_when_the_upstream_body_stalls() {
+    let (mut state, fixture) = state().await;
+    fixture.abort();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    state.small.url = format!("http://{}", listener.local_addr().unwrap());
+    state.client = reqwest::Client::builder()
+        .timeout(Duration::from_millis(500))
+        .build()
+        .unwrap();
+    state.allow_large_fallback = true;
+    let (headers_sent, mut headers_seen) = tokio::sync::oneshot::channel();
+    let upstream = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut request = [0; 4096];
+        assert!(stream.read(&mut request).await.unwrap() > 0);
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\npartial")
+            .await
+            .unwrap();
+        headers_sent.send(()).unwrap();
+        std::future::pending::<()>().await;
+    });
+    let app = Router::new().route("/v1/chat/completions", post(complete)).with_state(state);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1/chat/completions", listener.local_addr().unwrap());
+    let router = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let response = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .unwrap()
+        .post(url)
+        .json(&json!({"messages": [{"role": "user", "content": "Hi"}]}))
+        .send()
+        .await
+        .unwrap();
+    headers_seen.try_recv().unwrap();
+    assert_eq!(response.status(), StatusCode::GATEWAY_TIMEOUT);
+    assert_eq!(response.headers()["x-inference-tier"], "small");
+    assert!(!response.headers().contains_key("x-inference-fallback"));
+    let body = response.json::<Value>().await.unwrap();
+    assert_eq!(body["error"]["message"], "Model request timed out.");
+    router.abort();
+    upstream.abort();
+}
