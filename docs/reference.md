@@ -16,6 +16,8 @@ export LARGE_BASE_URL=https://your-provider.example/v1 LARGE_MODEL=reasoning-405
 cargo run --release -- serve
 ```
 
+The router appends `/chat/completions` to each backend base URL path and preserves its query parameters.
+
 ```sh
 curl -i http://127.0.0.1:8010/v1/chat/completions \
   -H 'Content-Type: application/json' \
