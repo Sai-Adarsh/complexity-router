@@ -90,10 +90,12 @@ struct Backend {
 impl Backend {
     fn from_env(prefix: &str, default_model: &str) -> Result<Self, Box<dyn std::error::Error>> {
         let base = env::var(format!("{prefix}_BASE_URL"))?;
-        let url = reqwest::Url::parse(&format!("{}/chat/completions", base.trim_end_matches('/')))?;
+        let mut url = reqwest::Url::parse(&base)?;
         if !matches!(url.scheme(), "http" | "https") {
             return Err(format!("{prefix}_BASE_URL must use HTTP or HTTPS").into());
         }
+        let path = format!("{}/chat/completions", url.path().trim_end_matches('/'));
+        url.set_path(&path);
         Ok(Self {
             url: url.to_string(),
             model: env::var(format!("{prefix}_MODEL")).unwrap_or_else(|_| default_model.into()),
