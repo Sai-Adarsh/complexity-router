@@ -425,3 +425,32 @@ async fn routes_completed_tool_turns_to_large_without_new_tool_definitions() {
     router.interrupt();
     upstream.abort();
 }
+
+#[tokio::test]
+async fn appends_completion_path_without_altering_backend_query() {
+    let upstream = Router::new().route(
+        "/api/v1/chat/completions",
+        post(|uri: axum::http::Uri, Json(body): Json<Value>| async move {
+            Json(json!({"query": uri.query(), "model": body["model"]}))
+        }),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let upstream_url = format!(
+        "http://{}/api/v1/?api-version=2025-01-01&label=fast%2Fbatch",
+        listener.local_addr().unwrap()
+    );
+    let upstream = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+    let (mut router, client, base) = RouterProcess::start(&upstream_url, false).await;
+    let response = client
+        .post(format!("{base}/v1/chat/completions"))
+        .json(&json!({"messages": [{"role":"user", "content":"Hello"}]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let forwarded: Value = response.json().await.unwrap();
+    assert_eq!(forwarded["query"], "api-version=2025-01-01&label=fast%2Fbatch");
+    assert_eq!(forwarded["model"], "quantized-8b");
+    router.interrupt();
+    upstream.abort();
+}
