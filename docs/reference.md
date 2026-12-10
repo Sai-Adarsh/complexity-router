@@ -2,7 +2,7 @@
 
 [Quick start](../README.md). Run commands from the repository root.
 
-This Rust HTTP gateway routes chat requests between a quantized 8B model and a larger reasoning model. The routing score combines Shannon entropy over case-folded words, prompt length, reasoning terms, and code blocks. It scores plain strings and text-only content arrays, joining text parts with spaces for scoring. Tool and multimodal requests go directly to the large model. The gateway replaces the request's model ID and adds `x-inference-tier` to the upstream response.
+This Rust HTTP gateway routes chat requests between two configured models. The examples use a quantized 8B model and a larger reasoning model.
 
 ## Run
 
@@ -28,11 +28,11 @@ The gateway serves nonstreaming chat completions and binds to loopback by defaul
 
 ## Routing and fallback
 
-The score combines Shannon entropy over case-folded words, prompt length, reasoning terms, and code blocks. Set `ROUTE_THRESHOLD` to change the cutoff. Tool and multimodal requests go directly to the large model. This includes tool calls and results in message history. The gateway replaces the request's model ID and reports the final attempted tier in `x-inference-tier`.
+The score combines Shannon entropy over case-folded words, prompt length, reasoning terms, and code blocks. The router scores plain strings and text-only content arrays. It joins array text parts with spaces. Set `ROUTE_THRESHOLD` to change the cutoff. Tool and multimodal requests go directly to the large model. This includes tool calls and results in message history. The gateway replaces the request's model ID and reports the final attempted tier in `x-inference-tier`.
 
 Set `ROUTER_ALLOW_LARGE_FALLBACK=true` to try the large backend once after HTTP 429 or 503 from the small backend. Enable it only if the large backend is approved to receive the same payload and its cost is acceptable.
 
-- When fallback occurs, `x-inference-fallback` gives the small backend's status.
+- When fallback occurs, `x-inference-fallback` is `small_http_429` or `small_http_503`, according to the small backend's status.
 - The router forwards the final backend's `Retry-After` header.
 - Each upstream attempt has a 120-second timeout. A timeout during the request or while reading the response body returns HTTP 504. Connection errors and timeouts end after the first attempt because the upstream may still process the request.
 
@@ -64,6 +64,6 @@ The bundled corpus has six synthetic pairs with invented token counts, grades, a
 
 ### Read the report
 
-The paired evaluator uses the live router's scoring and forced-large rules on each recorded request and measures routing under available backends. It prices each selected response's input and output tokens separately. Savings use the two flat rates per model. Account separately for pricing features such as cached-input discounts.
+The paired evaluator uses the live router's scoring and forced-large rules on each recorded request. It treats both backends as available. It prices each selected response's input and output tokens separately. Savings use the two flat rates per model. Account separately for pricing features such as cached-input discounts.
 
 The signed mean quality delta can hide regressions when other responses improve. The report also averages `max(large_quality - selected_quality, 0)` across all requests and lists the regression count. It includes the ten worst request IDs with scores and dollar savings. Look up those IDs in the grading set to see which requests a lower threshold would recover.
