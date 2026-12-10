@@ -1,4 +1,6 @@
-# Multi-model complexity router
+<a name="multi-model-complexity-router"></a>
+
+# Model complexity router
 
 ## What it is
 
@@ -12,6 +14,6 @@ Run the demo from the repo root to see route choices for sample prompts.
 cargo run --release -- demo
 ```
 
-## Other things
+## Reference
 
-[Serving and evaluation reference](docs/reference.md)
+[Serving and evaluation](docs/reference.md)
